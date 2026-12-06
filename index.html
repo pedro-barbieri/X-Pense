@@ -1199,7 +1199,7 @@ function lerArquivoExtrato(nome,texto){
 /* ---- fatura em PDF / Excel: titular e adicionais ---- */
 function semAcento(t){return String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\s+/g,' ').trim();}
 var PARADAS_PORTADOR=/lan[cç]amentos|compras|pagamentos?|total|subtotal|resumo|encargos|nacionais|internacionais|fatura|descri|valor|data|saldo|limite|vencimento|juros|iof|tarifas|produtos|servi[cç]os|estabelecimento|cr[eé]ditos|d[eé]bitos|demonstrativo|parcelad|pr[oó]xim|anterior|cotac|d[oó]lar|programa|pontos|cashback|beneficios|sua fatura|outros/i;
-function lerPortador(linha){
+function lerPortador(linha,perto){
   var l=String(linha||'').trim(); if(!l||l.length>90) return null;
   if(/^(sub)?total|total (de|da|do|para|geral|a pagar)/i.test(l)) return null;
   var m=l.match(/final\s*:?\s*(\d{4})\b/i)||l.match(/(?:\*{2,}|x{3,}|•{2,}|\.{3,})\s*(\d{4})\b/i)||l.match(/\b\d{4}[\s.*x•]{4,}\d{0,4}[\s.*x•]*(\d{4})\b/i);
@@ -1207,6 +1207,8 @@ function lerPortador(linha){
   nome=nome.replace(/^[\s\-–.,]+|[\s\-–.,]+$/g,'');
   if(m) return {final:m[1],rotulo:nome.length>=3?nome:'Cartão final '+m[1]};
   if(/\b(titular|adicional)\b/i.test(l)&&/[a-zà-ú]{3}/i.test(nome)&&!PARADAS_PORTADOR.test(nome)) return {final:'',rotulo:nome};
+  // logo depois de uma linha "Cartão adicional"/"Titular", aceita nome em maiúsculas mesmo curto (ex.: "CRISTIANE")
+  if(perto&&/^[A-ZÀ-Ú][A-ZÀ-Ú .']{2,44}$/.test(l)&&l.split(' ').length<=6&&!PARADAS_PORTADOR.test(l)) return {final:'',rotulo:l};
   // linha só com nome em maiúsculas (ex.: "YASMIN S BARBIERI"), sem números
   if(/^[A-ZÀ-Ú][A-ZÀ-Ú .']{4,44}$/.test(l)&&l.split(' ').length>=2&&l.split(' ').length<=6&&!PARADAS_PORTADOR.test(l)){
     var primeiro=semAcento(l.split(' ')[0]);
@@ -1239,7 +1241,7 @@ function valorFatura(s){
   if(!s) return NaN; var v=numBR(s); return neg?-v:v;
 }
 function lerTextoFatura(texto){
-  var itens=[], dono={final:'',rotulo:''};
+  var itens=[], dono={final:'',rotulo:''}, perto=0, nAdic=0;
   var VAL=/(-\s*)?(?:R\$\s*)?(-\s*)?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})\s*(-|C\b|D\b)?\s*$/i;
   String(texto||'').replace(/\r/g,'').split('\n').forEach(function(raw){
     var l=raw.replace(/\s+/g,' ').trim(); if(!l) return;
@@ -1255,18 +1257,22 @@ function lerTextoFatura(texto){
     }
     // seções gerais da fatura (tarifas, IOF, encargos, pagamentos) são do titular, não do último adicional
     if(/produtos e servi|encargos|tarifas|pagamentos? efetuad|outros lan[cç]amentos|cr[eé]ditos|ajustes/i.test(l)&&!/final\s*\d{4}/i.test(l)){dono={final:'',rotulo:''};return;}
-    var p=lerPortador(l); if(p) dono=p;
+    var p=lerPortador(l,perto>0); perto--;
+    if(/\b(titular|adicional|adicionais|portador)\b/i.test(l)) perto=3;
+    if(p){ dono=p; return; }
+    // "Cartão adicional" sozinho: começa um portador novo, ainda sem nome (o nome vem nas próximas linhas)
+    if(/^(cart[aã]o\s+)?adicional\b/i.test(l)&&l.length<40) dono={final:'',rotulo:'Adicional '+(++nAdic)};
   });
   return itens;
 }
 function lerTabelasFatura(abas){
   var itens=[];
   (abas||[]).forEach(function(linhas){
-    var iCab=-1,iD=-1,iDesc=-1,iV=-1,iP=-1;
+    var iCab=-1,iD=-1,iDesc=-1,iV=-1,iP=-1,iPs=[],iParc=-1;
     for(var r=0;r<Math.min(linhas.length,40)&&iCab<0;r++){
       var c=linhas[r].map(function(x){return semAcento(x);});
       var a=c.findIndex(function(x){return /^data|^dt\b|^date/.test(x);}), b=c.findIndex(function(x){return /valor|^r\$|amount|quantia/.test(x)&&!/dolar|us\$/.test(x);});
-      if(a>=0&&b>=0){iCab=r;iD=a;iV=b;iDesc=c.findIndex(function(x){return /descri|estabelec|hist|lancamento|title|memo/.test(x);});iP=c.findIndex(function(x){return /portador|titular|nome do|usuario|cartao|final/.test(x);});}
+      if(a>=0&&b>=0){iCab=r;iD=a;iV=b;iDesc=c.findIndex(function(x){return /descri|estabelec|hist|lancamento|title|memo/.test(x)&&!/parcel/.test(x);});iP=-1;iPs=[];iParc=c.findIndex(function(x){return /parcel/.test(x);});c.forEach(function(x,k){if(k!==a&&k!==b&&/portador|titular|nome|usuario|cartao|final|adicional/.test(x)&&!/estabelec|descri|loja|tipo de|parcel/.test(x)) iPs.push(k);});if(iPs.length) iP=iPs[0];}
     }
     if(iCab<0){itens=itens.concat(lerTextoFatura(linhas.map(function(l){return l.filter(function(x){return String(x).trim();}).join(' ');}).join('\n')));return;}
     var dono={final:'',rotulo:''};
@@ -1274,10 +1280,17 @@ function lerTabelasFatura(abas){
       var cheias=l.filter(function(x){return String(x).trim();});
       var data=dataFatura(l[iD]), v=valorFatura(l[iV]);
       if(!data||isNaN(v)||!v){ if(cheias.length&&cheias.length<=2){var p=lerPortador(cheias.join(' '));if(p) dono=p;} return; }
-      var desc=iDesc>=0?String(l[iDesc]).trim():l.filter(function(x,k){return k!==iD&&k!==iV&&k!==iP;}).join(' ').trim();
+      var desc=iDesc>=0?String(l[iDesc]).trim():l.filter(function(x,k){return k!==iD&&k!==iV&&iPs.indexOf(k)<0;}).join(' ').trim();
       var por=dono;
-      if(iP>=0&&String(l[iP]).trim()){var t=String(l[iP]).trim(), f=(t.match(/(\d{4})\D*$/)||[])[1]||'';por={final:f,rotulo:t.replace(/[\d*•x]{4,}|final/ig,' ').replace(/\s+/g,' ').replace(/^[\s\-–.,]+|[\s\-–.,]+$/g,'').trim()||('Cartão final '+f)};}
-      itens.push({data:data,descricao:desc.slice(0,60),valorBruto:v,portador:por.rotulo,final:por.final});
+      if(iPs.length){
+        var t=iPs.map(function(k){return String(l[k]||'').trim();}).filter(Boolean).join(' '), f=(t.match(/(\d{4})\D*$/)||[])[1]||'';
+        var nm=t.replace(/[\d*•x]{4,}|final/ig,' ').replace(/\b(cart[aã]o|titular|adicional|virtual|f[ií]sico)\b/ig,' ').replace(/\s+/g,' ').replace(/^[\s\-–.,:]+|[\s\-–.,:]+$/g,'').trim();
+        // com nome, agrupa pela pessoa (o titular pode ter cartão físico e virtual com finais diferentes)
+        if(nm&&/[a-zà-ú]{3}/i.test(nm)) por={final:'',rotulo:nm}; else if(f) por={final:f,rotulo:'Cartão final '+f};
+        else if(t&&/adicional/i.test(t)&&!dono.rotulo) por={final:'',rotulo:'Adicional'};
+      }
+      var parc=iParc>=0&&iParc!==iDesc?String(l[iParc]||'').trim():'';
+      itens.push({data:data,descricao:desc.slice(0,60)+(parc?' '+parc:''),valorBruto:v,portador:por.rotulo,final:por.final});
     });
   });
   return itens;
