@@ -5,8 +5,8 @@
 <script>window.XPENSE_PWA=true;</script>
 <script src="config.js"></script>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/png" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icone-roxo-192.png">
+<link rel="apple-touch-icon" href="icone-roxo-180.png">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1512,8 +1512,8 @@ function aplicarTema(){
   var m=document.querySelector('meta[name=theme-color]');if(m) m.setAttribute('content',claro?'#F5F3FA':'#0E0F13');
   if(window.XPENSE_PWA){ // ícone da tela de início acompanha a cor escolhida
     var c=corAtual(), q=function(sel,v){var l=document.querySelector(sel);if(l&&l.getAttribute('href')!==v)l.setAttribute('href',v);};
-    q('link[rel=apple-touch-icon]','icons/'+c+'/apple-touch-icon.png');
-    q('link[rel=icon]','icons/'+c+'/icon-192.png');
+    q('link[rel=apple-touch-icon]','icone-'+c+'-180.png');
+    q('link[rel=icon]','icone-'+c+'-192.png');
     q('link[rel=manifest]','manifest-'+c+'.webmanifest');
   }
 }

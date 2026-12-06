@@ -11,17 +11,17 @@
   "theme_color": "#0E0F13",
   "icons": [
     {
-      "src": "icons/oceano/icon-192.png",
+      "src": "icone-oceano-192.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "icons/oceano/icon-512.png",
+      "src": "icone-oceano-512.png",
       "sizes": "512x512",
       "type": "image/png"
     },
     {
-      "src": "icons/oceano/icon-maskable-512.png",
+      "src": "icone-oceano-maskable.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
