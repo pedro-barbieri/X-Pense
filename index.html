@@ -840,7 +840,7 @@ function telaAjustes(){
       return '<div class="campo">'+avatar(p,32)+'<span style="flex:1">'+esc(p)+'</span><span class="sec" style="font-size:14px">'+n+' lançamentos</span></div>';}).join('')+
     '<button class="campo" data-a="trocarNome" style="width:100%;color:var(--acc);font-weight:600">Não sou '+esc(D.eu.nome)+'</button></div>'+
     '<div class="rotulo">Aparência</div><div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">'+[['auto','Automático'],['claro','Claro'],['escuro','Escuro']].map(function(t){return '<button data-a="tema" data-v="'+t[0]+'" class="'+(temaAtual()===t[0]?'on':'')+'">'+t[1]+'</button>';}).join('')+'</div>'+
-    '<div class="grid3" style="gap:10px">'+PALETAS.map(function(p){var on=corAtual()===p[0];return '<button data-a="cor" data-v="'+p[0]+'" style="background:var(--card);border-radius:16px;padding:8px;display:flex;flex-direction:column;gap:6px;align-items:center;border:2px solid '+(on?'var(--acc)':'transparent')+'"><span style="width:100%;height:40px;border-radius:11px;background:'+p[2]+'"></span><span style="font-size:13px;font-weight:'+(on?700:500)+'">'+p[1]+'</span></button>';}).join('')+'</div>'+
+    '<div class="grid3" style="gap:10px">'+PALETAS.map(function(p){var on=corAtual()===p[0];return '<button data-a="cor" data-v="'+p[0]+'" style="background:var(--card);border-radius:16px;padding:8px;display:flex;flex-direction:column;gap:6px;align-items:center;border:2px solid '+(on?'var(--acc)':'transparent')+'"><span style="width:100%;height:40px;border-radius:11px;background:'+p[2]+'"></span><span style="font-size:13px;font-weight:'+(on?700:500)+'">'+p[1]+'</span></button>';}).join('')+'</div>'+(window.XPENSE_PWA?'<div class="muted" style="font-size:12px;margin-top:8px">O ícone da tela de início acompanha a cor. Depois de trocar, apague o atalho e adicione o app de novo.</div>':'')+
     '<div class="sec small" style="margin:-8px 16px 0">Tema e cores ficam salvos neste aparelho. Automático segue o modo do celular ou computador.</div>'+
     '<div class="rotulo">Resumo por e-mail (para '+esc(D.eu.email||'você')+')</div><div class="grupo">'+
     '<label class="campo" style="cursor:pointer;padding-top:10px;padding-bottom:10px"><span style="flex:1">Avisos do dia, às 8h<div class="sec small">Só chega quando há algo: orçamento estourando, conta vencendo, desejo para votar</div></span><input type="checkbox" data-a="emails" data-v="diario|'+(D.eu.emailDiario?'0':'1')+'" '+(D.eu.emailDiario?'checked':'')+' style="width:22px;height:22px;flex:0 0 22px;accent-color:var(--acc)"></label>'+
@@ -1510,6 +1510,12 @@ function aplicarTema(){
   document.documentElement.setAttribute('data-tema',claro?'claro':'escuro');
   document.documentElement.setAttribute('data-cor',corAtual());
   var m=document.querySelector('meta[name=theme-color]');if(m) m.setAttribute('content',claro?'#F5F3FA':'#0E0F13');
+  if(window.XPENSE_PWA){ // ícone da tela de início acompanha a cor escolhida
+    var c=corAtual(), q=function(sel,v){var l=document.querySelector(sel);if(l&&l.getAttribute('href')!==v)l.setAttribute('href',v);};
+    q('link[rel=apple-touch-icon]','icons/'+c+'/apple-touch-icon.png');
+    q('link[rel=icon]','icons/'+c+'/icon-192.png');
+    q('link[rel=manifest]','manifest-'+c+'.webmanifest');
+  }
 }
 aplicarTema();
 if(window.matchMedia) try{window.matchMedia('(prefers-color-scheme: light)').addEventListener('change',aplicarTema);}catch(e){}
