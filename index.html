@@ -324,7 +324,7 @@ var S = {
   de:null, ate:null, busca:'', subtela:null, folha:null, toast:'', carregando:''
 };
 var CACHE='financas-casa-v3';
-var VERSAO_APP=9; // precisa bater com VERSAO no Code.gs
+var VERSAO_APP=10; // precisa bater com VERSAO no Code.gs
 
 /* Garante que todos os campos existem, mesmo se o Code.gs for de uma versão antiga ou a planilha tiver abas faltando. */
 function normalizar(D){
@@ -472,25 +472,65 @@ function projecao(ym){
   return R.gasto+vari/dia*(dm-dia)+falta;
 }
 
+/* ao voltar para o app (estava em segundo plano), busca o que o outro lançou */
+var _ultCarga=0;
+document.addEventListener('visibilitychange',function(){
+  if(document.visibilityState!=='visible'||!S.D||S.carregando||S.folha||DLG) return;
+  if(Date.now()-_ultCarga>90000) carregar(true);
+});
+/* número de alertas não lidos no ícone do app (iPhone com notificações ligadas) */
+function atualizarSelo(){
+  try{if(!MODO_APP||!navigator.setAppBadge||!S.D) return;var n=alertasVisiveis().filter(function(a){return !a.lido&&a.nivel>=2;}).length;
+    if(n) navigator.setAppBadge(n).catch(function(){});else navigator.clearAppBadge().catch(function(){});}catch(e){}
+}
+
+/* ================== navegação (voltar) ================== */
+var RAIZ={inicio:1,analise:1,desejos:1,mais:1}, _ultTela='', _navMenu=false, _voltando=false;
+var S_hist=[];
+function registrarNavegacao(){
+  var atual=S.aba+'|'+(S.subtela||'');
+  if(_ultTela&&_ultTela!==atual){
+    if(_navMenu) S_hist=[];
+    else if(!_voltando){S_hist.push(_ultTela);if(S_hist.length>20) S_hist.shift();}
+  }
+  _ultTela=atual;_navMenu=false;_voltando=false;
+}
+function nomeTela(chave){
+  var p=chave.split('|'); if(p[1]==='todos') return 'Lançamentos';
+  var n=NAV.concat(EXTRAS).find(function(x){return x[0]===p[0];});return n?n[1]:'Voltar';
+}
+function destinoVoltar(){
+  if(S_hist.length) return S_hist[S_hist.length-1];
+  if(S.subtela) return S.aba+'|';
+  if(!RAIZ[S.aba]) return 'mais|';
+  return '';
+}
+function botaoVoltar(){
+  var d=destinoVoltar(); if(!d) return '';
+  return '<button class="link voltar" data-a="voltar" style="display:flex;align-items:center;gap:2px;font-size:17px;margin:0 0 10px -6px;padding:4px 6px">'+svg('M15 18l-6-6 6-6',22)+esc(nomeTela(d))+'</button>';
+}
+
 /* ================== render ================== */
 function render(){
   var app=document.getElementById('app'), tb=document.getElementById('tabbar'), lat=document.getElementById('lateral');
   if(MODO_APP&&(!API||!tokenApp()||S.login)){app.innerHTML=telaLogin();tb.hidden=true;lat.innerHTML='';lat.style.display='none';renderCamadas();return;}
   if(!S.D||!S.D.eu.nome){app.innerHTML=S.D?telaQuemSou():'';tb.hidden=true;lat.innerHTML='';lat.style.display='none';renderCamadas();return;}
   tb.hidden=false;lat.style.display='';
+  registrarNavegacao();
   var html='';
   var T={inicio:telaInicio,analise:telaAnalise,cartoes:telaCartoes,desejos:telaDesejos,simular:telaSimular,economia:telaEconomia,metas:telaMetas,recorrentes:telaRecorrentes,importar:telaImportar,mais:telaMais,ajustes:telaAjustes};
   try{
     if(S.subtela==='todos') html=telaTodos();
     else html=(T[S.aba]||telaInicio)();
-    if(S.aba==='inicio'&&!S.subtela) html=avisoInstalar()+avisoVersao()+html;
+    if(S.aba==='inicio'&&!S.subtela) html=avisoInstalar()+avisoFaceId()+avisoVersao()+html;
   }catch(e){
     console.error(e);
     html='<div class="card erro-tela"><div style="font-size:40px">😕</div><h2 style="margin:8px 0">Esta tela teve um problema</h2><p class="sec" style="line-height:1.45">'+esc(e.message||String(e))+'</p>'+
       '<p class="sec small" style="line-height:1.45">'+(D_versaoAntiga()?'O Code.gs parece estar numa versão antiga. Cole o Code.gs novo no Apps Script e reimplante.':'Tente atualizar os dados. Se continuar, me mande um print desta tela.')+'</p>'+
       '<div class="grid2" style="margin-top:14px"><button class="btn" data-a="atualizar">Atualizar dados</button><button class="btn danger" data-a="aba" data-v="inicio" style="color:var(--txt);border:1px solid var(--sep)">Ir para o início</button></div></div>';
   }
-  app.innerHTML='<div class="tela">'+html+'</div>';
+  app.innerHTML='<div class="tela">'+botaoVoltar()+html+'</div>';
+  atualizarSelo();
   try{tb.innerHTML=tabbar();lat.innerHTML=lateral();}catch(e){console.error(e);}
   renderCamadas();
   checarTour();
@@ -524,10 +564,23 @@ function telaLogin(){
       '<button class="btn" data-a="salvarApi" style="width:100%">Salvar</button></div>';
   }
   if(L.aviso) h+='<div class="aviso-versao" style="width:100%;text-align:left">'+esc(L.aviso)+'</div>';
+  var pk=passkeyLocal();
   if(L.etapa==='email'){
-    h+='<p class="sec" style="margin:0 0 6px;line-height:1.45">Entre com o seu e-mail. Vamos mandar um código de 6 números.</p>'+
-      '<div class="grupo" style="width:100%"><div class="campo"><input id="login-email" type="email" inputmode="email" autocomplete="email" placeholder="seu@gmail.com" value="'+esc(L.email||'')+'" style="text-align:left"></div></div>'+
-      '<button class="btn" data-a="loginEnviar" style="width:100%">Receber código</button>';
+    if(pk&&faceIdSuportado()){
+      if(!S.desafio||Date.now()-S.desafio.em>240000){S.desafio={em:Date.now(),d:''};chamar('desafioPasskey').then(function(r){S.desafio={em:Date.now(),d:r.desafio};}).catch(function(){S.desafio=null;});}
+      h+='<button class="btn" data-a="loginFaceId" style="width:100%;display:flex;align-items:center;justify-content:center;gap:10px">'+svg(ICONE_FACEID,22)+'Entrar com Face ID</button>'+
+        '<p class="sec small" style="margin:2px 0 14px">'+esc(pk.email)+'</p><div class="sec small" style="margin-bottom:8px">ou</div>';
+    }
+    h+='<p class="sec" style="margin:0 0 6px;line-height:1.45">Entre com o seu e-mail.</p>'+
+      '<div class="grupo" style="width:100%"><div class="campo"><input id="login-email" type="email" inputmode="email" autocomplete="username" placeholder="seu@gmail.com" value="'+esc(L.email||lsGet('xpense-email')||'')+'" style="text-align:left"></div></div>'+
+      '<button class="btn" data-a="loginSenhaEtapa" style="width:100%'+(pk?';background:var(--card2);color:var(--txt);box-shadow:none':'')+'">Entrar com senha</button>'+
+      '<button class="link" data-a="loginEnviar" style="margin-top:6px;font-size:16px">Receber código por e-mail</button>';
+  }else if(L.etapa==='senha'){
+    h+='<p class="sec" style="margin:0 0 6px;line-height:1.45">Senha de <b style="color:var(--txt)">'+esc(L.email)+'</b></p>'+
+      '<form onsubmit="return false" style="width:100%"><input type="email" autocomplete="username" value="'+esc(L.email)+'" hidden><div class="grupo" style="width:100%"><div class="campo"><input id="login-senha" type="password" autocomplete="current-password" placeholder="Sua senha" style="text-align:left"></div></div></form>'+
+      '<button class="btn" data-a="loginSenha" style="width:100%">Entrar</button>'+
+      '<div class="row" style="gap:18px;justify-content:center;margin-top:6px;flex-wrap:wrap"><button class="link" data-a="loginEnviar">Esqueci, mandar código</button><button class="link" data-a="loginTrocar" style="color:var(--sec)">Trocar e-mail</button></div>'+
+      '<p class="sec small" style="margin-top:10px;line-height:1.45">Ainda não tem senha? Entre com o código e crie uma em Ajustes &gt; Acesso ao app.</p>';
   }else{
     h+='<p class="sec" style="margin:0 0 6px;line-height:1.45">Mandamos um código para <b style="color:var(--txt)">'+esc(L.email)+'</b>. Pode levar um minuto (olhe também o spam).</p>'+
       '<div class="grupo" style="width:100%"><div class="campo"><input id="login-cod" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" style="text-align:center;font-size:28px;letter-spacing:8px;font-weight:700"></div></div>'+
@@ -577,6 +630,61 @@ function pushLigar(){
     return caches.open('xpense-cfg').then(function(c){return c.put('api',new Response(API));}).then(function(){return chamar('salvarPush',sb.toJSON(),true);});
   }).then(function(){S.carregando='';S.push=true;flash('Notificações ativadas');render();})
     .catch(function(e){S.carregando='';flash(e.message||String(e));render();});
+}
+/* ---- senha e Face ID ---- */
+var ICONE_FACEID='M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9v1M15 9v1M12 9v4h-1M9 16c1.5 1 4.5 1 6 0';
+function lsGet(k){try{return localStorage.getItem(k)||'';}catch(e){return '';}}
+function passkeyLocal(){try{return JSON.parse(localStorage.getItem('xpense-pk')||'null');}catch(e){return null;}}
+function faceIdSuportado(){return MODO_APP&&!!(window.PublicKeyCredential&&navigator.credentials&&navigator.credentials.create)&&window.isSecureContext;}
+function b64u(buf){var b=new Uint8Array(buf),s='';for(var i=0;i<b.length;i++)s+=String.fromCharCode(b[i]);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+function nomeAparelho(){return (ehIOS()?'iPhone':/android/i.test(navigator.userAgent)?'Android':'Computador')+(instalado()?' (app)':'');}
+function concluirLogin(r){
+  try{localStorage.setItem('xpense-token',r.token);localStorage.setItem('xpense-email',r.email);}catch(x){}
+  S.login=null;S.carregando='';S.D=null;S.desafio=null;carregar();
+}
+function faceIdAtivar(){
+  if(!faceIdSuportado()){flash('Este aparelho não aceita Face ID no app.');return;}
+  var email=S.D.eu.email||lsGet('xpense-email'), desafio=new Uint8Array(32);crypto.getRandomValues(desafio);
+  // chamado direto do toque (o iPhone exige isso para abrir o Face ID)
+  navigator.credentials.create({publicKey:{rp:{name:'X-Pense',id:location.hostname},user:{id:new TextEncoder().encode(email),name:email,displayName:S.D.eu.nome||email},
+    challenge:desafio,pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'preferred'},attestation:'none',timeout:60000}})
+  .then(function(c){
+    if(!c.response.getPublicKey) throw new Error('Este iPhone precisa de iOS 16 ou mais novo para o Face ID no app.');
+    var spki=new Uint8Array(c.response.getPublicKey()), bruto=spki.slice(spki.length-65);
+    if(bruto[0]!==4) throw new Error('Formato de chave inesperado.');
+    S.carregando='Salvando…';render();
+    return chamar('salvarPasskey',c.id,b64u(bruto),location.origin).then(function(){
+      try{localStorage.setItem('xpense-pk',JSON.stringify({id:c.id,email:email}));}catch(x){}
+      S.carregando='';flash('Face ID ativado neste aparelho');render();
+    });
+  }).catch(function(e){S.carregando='';if(e&&e.name==='NotAllowedError'){flash('Face ID cancelado.');}else flash((e&&e.message)||'Não consegui ativar o Face ID.');render();});
+}
+function loginFaceId(){
+  var pk=passkeyLocal();if(!pk) return;
+  if(!S.desafio||!S.desafio.d){flash('Preparando… toque de novo em um segundo.');S.desafio=null;render();return;}
+  var d=S.desafio.d;S.desafio=null;
+  var bin=atob(d.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((d.length+3)%4)),ch=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)ch[i]=bin.charCodeAt(i);
+  var idb=atob(pk.id.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((pk.id.length+3)%4)),id=new Uint8Array(idb.length);for(var j=0;j<idb.length;j++)id[j]=idb.charCodeAt(j);
+  navigator.credentials.get({publicKey:{challenge:ch,rpId:location.hostname,allowCredentials:[{type:'public-key',id:id}],userVerification:'required',timeout:60000}})
+  .then(function(c){
+    S.carregando='Entrando…';render();
+    return chamar('entrarComPasskey',{id:c.id,clientDataJSON:b64u(c.response.clientDataJSON),authenticatorData:b64u(c.response.authenticatorData),signature:b64u(c.response.signature)},nomeAparelho()).then(concluirLogin);
+  }).catch(function(e){S.carregando='';flash(e&&e.name==='NotAllowedError'?'Face ID cancelado.':((e&&e.message)||'Não consegui entrar com Face ID.'));
+    if(e&&/não está mais cadastrado|removido/.test(e.message||'')) try{localStorage.removeItem('xpense-pk');}catch(x){}
+    render();});
+}
+function blocoEntrar(){
+  if(!MODO_APP) return '';
+  var pk=passkeyLocal(), h='<div class="rotulo">Como entrar no app</div><div class="grupo">';
+  if(faceIdSuportado()) h+=pk?'<div class="campo"><span style="flex:1">Face ID neste aparelho</span><button class="link" data-a="faceIdDesativar" style="color:var(--bad)">Desativar</button></div>'
+    :'<button class="campo" data-a="faceIdAtivar"><span style="flex:1;text-align:left;font-weight:600;color:var(--acc)">Ativar Face ID neste aparelho</span>'+svg(ICONE_FACEID,20)+'</button>';
+  h+=S.D.eu.senha?'<div class="campo"><span style="flex:1">Senha</span><button class="link" data-a="senhaCriar">Trocar</button><button class="link" data-a="senhaApagar" style="color:var(--bad);margin-left:14px">Apagar</button></div>'
+    :'<button class="campo" data-a="senhaCriar"><span style="flex:1;text-align:left;font-weight:600;color:var(--acc)">Criar uma senha</span>'+svg('M9 18l6-6-6-6',18)+'</button>';
+  return h+'</div><div class="sec small" style="margin:6px 6px 0;line-height:1.4">Com o Face ID ou a senha, você não precisa mais esperar o código no e-mail. O código continua valendo se esquecer a senha.</div>';
+}
+function avisoFaceId(){
+  if(!MODO_APP||!faceIdSuportado()||passkeyLocal()||pref('xpense-faceid-ok','')||!instalado()) return '';
+  return '<div class="aviso-versao" style="display:flex;gap:12px;align-items:center"><span style="flex:1"><b>Entre com Face ID</b><br><span class="small">Sem esperar o código no e-mail.</span></span><button class="btn" data-a="faceIdAtivar" style="height:38px;padding:0 14px;font-size:14px">Ativar</button><button class="link" data-a="faceIdDispensar" style="color:var(--sec)">Agora não</button></div>';
 }
 function blocoAcesso(){
   if(!MODO_APP) return '';
@@ -756,7 +864,7 @@ function telaTodos(){
     return (l.descricao+' '+l.categoria+' '+l.quem+' '+l.forma+' '+l.cartao+' '+l.obs).toLowerCase().indexOf(q)>=0;
   }).sort(function(a,b){return (b.data+b.lancadoEm)>(a.data+a.lancadoEm)?1:-1;});
   var tot=soma(saidas(L),function(l){return l.valor;}), ent=soma(entradas(L),function(l){return l.valor;});
-  return '<div style="display:flex;flex-direction:column;gap:14px;max-width:820px"><div class="row"><button class="link" data-a="voltar" style="display:flex;align-items:center;gap:2px;font-size:17px">'+svg('M15 18l-6-6 6-6',22)+'Início</button></div>'+
+  return '<div style="display:flex;flex-direction:column;gap:14px;max-width:820px">'+
     '<div class="cab"><h1>Lançamentos</h1>'+(q?'':mesNav())+'</div>'+
     '<div class="busca">'+svg('M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',18)+'<input id="busca" type="text" placeholder="Buscar em todos os meses" value="'+esc(S.busca)+'"></div>'+
     '<div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">'+[['','Todos'],['Saída','Saídas'],['Entrada','Entradas']].map(function(o){return '<button data-a="tipoLanc" data-v="'+o[0]+'" class="'+((S.tipoLanc||'')===o[0]?'on':'')+'">'+o[1]+'</button>';}).join('')+'</div>'+
@@ -903,7 +1011,7 @@ function telaAjustes(){
       '<div class="campo" style="padding:12px 16px;line-height:1.45;font-size:14px;display:block" class="sec">Crie uma chave gratuita em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> (com sua conta pessoal) e cole aqui. Ela fica guardada no projeto, nunca aparece no app.</div>'+
       '<div class="campo"><label for="g-chave">Chave</label><input id="g-chave" type="password" placeholder="AIza..." autocomplete="off"><button class="link" data-a="gemini" data-v="chave">Salvar</button></div>')+
     '</div><div class="sec small" style="margin:-8px 16px 0;line-height:1.45">No plano gratuito, o Google pode usar as imagens enviadas para melhorar os produtos dele. Se o Gemini falhar, o app usa a leitura do Google Drive.</div>'+
-    blocoNotificacoes()+blocoAcesso()+
+    blocoEntrar()+blocoNotificacoes()+blocoAcesso()+
     '<div class="rotulo">Ajuda</div><div class="grupo"><button class="campo" data-a="tourRever" style="width:100%;color:var(--acc);font-weight:600">Rever o tour e as dicas das telas</button></div>'+
     '<div class="rotulo">Planilha</div><div class="grupo">'+
     '<a class="campo" href="'+esc(D.planilha.url)+'" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span style="flex:1">Abrir no Google Sheets</span><span class="sec ell" style="max-width:55%">'+esc(D.planilha.nome)+'</span></a>'+
@@ -1749,7 +1857,7 @@ function perguntar(o){return new Promise(function(ok){DLG=Object.assign({titulo:
 function htmlDialogo(){
   if(!DLG) return '';
   return '<div class="dlg"><div class="cx" role="dialog" aria-modal="true"><h3>'+esc(DLG.titulo)+'</h3>'+(DLG.texto?'<p>'+esc(DLG.texto)+'</p>':'')+
-    (DLG.campo?'<textarea id="dlg-campo" placeholder="'+esc(DLG.ph||'')+'">'+esc(DLG.valor)+'</textarea>':'')+
+    (DLG.campo?(DLG.senha?'<input id="dlg-campo" type="password" autocomplete="new-password" placeholder="'+esc(DLG.ph||'')+'" style="width:100%;height:46px;border-radius:12px;border:1px solid var(--sep);background:var(--card2);color:var(--txt);padding:0 14px;font-size:17px;margin-top:10px">':'<textarea id="dlg-campo" placeholder="'+esc(DLG.ph||'')+'">'+esc(DLG.valor)+'</textarea>'):'')+
     '<div class="bts"><button data-a="dlgFim" data-v="0">'+esc(DLG.cancelar)+'</button><button class="ok'+(DLG.perigo?' perigo':'')+'" data-a="dlgFim" data-v="1">'+esc(DLG.ok)+'</button></div></div></div>';
 }
 function confirmar(titulo,texto,ok,perigo){return perguntar({titulo:titulo,texto:texto,ok:ok||'Confirmar',perigo:perigo!==false});}
@@ -1759,6 +1867,7 @@ var _t;
 function flash(m){S.toast=m;renderCamadas();clearTimeout(_t);_t=setTimeout(function(){S.toast='';renderCamadas();},2600);}
 
 function carregar(silencioso){
+  _ultCarga=Date.now();
   if(MODO_APP&&(!API||!tokenApp())){S.login=S.login||{etapa:'email',email:''};render();return Promise.resolve();}
   if(!silencioso&&!S.D) S.carregando='Abrindo a planilha…';
   render();
@@ -1799,7 +1908,11 @@ var acoes={
   verLanc:function(v){S.subtela='todos';S.busca='';S.tipoLanc=v||'';window.scrollTo(0,0);render();},
   tipoLanc:function(v){S.tipoLanc=v||'';render();},
   irPara:function(v){var p=String(v).split('|');S.aba=p[0];S.subtela=null;render();var el=p[1]==='fixas'&&document.getElementById('sec-fixas');if(el) el.scrollIntoView({behavior:'smooth',block:'start'});else window.scrollTo(0,0);},
-  voltar:function(){S.subtela=null;render();},
+  voltar:function(){
+    var d=destinoVoltar(); if(!d) return;
+    if(S_hist.length) S_hist.pop();
+    var p=d.split('|');_voltando=true;S.aba=p[0];S.subtela=p[1]||null;S.folha=null;window.scrollTo(0,0);render();
+  },
   mes:function(v){var n=somaMes(S.mes,+v);if(n>mesDe(S.hoje)) return;S.mes=n;render();},
   quem:function(v){S.quem=v;render();},
   periodo:function(v){S.periodo=v;render();},
@@ -1929,10 +2042,28 @@ var acoes={
     if(c.length!==6){flash('O código tem 6 números.');return;}
     S.carregando='Entrando…';render();
     chamar('entrarComCodigo',S.login.email,c,(ehIOS()?'iPhone':/android/i.test(navigator.userAgent)?'Android':'Computador')+(instalado()?' (app)':'')).then(function(r){
-      try{localStorage.setItem('xpense-token',r.token);localStorage.setItem('xpense-email',r.email);}catch(x){}
-      S.login=null;S.carregando='';S.D=null;carregar();
+      concluirLogin(r);
     }).catch(function(x){S.carregando='';flash(x.message);render();});
   },
+  loginSenhaEtapa:function(){
+    var el=document.getElementById('login-email'), e=((el&&el.value)||'').trim().toLowerCase();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)){flash('Digite um e-mail válido.');return;}
+    S.login={etapa:'senha',email:e};render();setTimeout(function(){var c=document.getElementById('login-senha');if(c) c.focus();},80);
+  },
+  loginSenha:function(){
+    var sn=((document.getElementById('login-senha')||{}).value||'');
+    if(!sn){flash('Digite a senha.');return;}
+    S.carregando='Entrando…';render();
+    chamar('entrarComSenha',S.login.email,sn,nomeAparelho()).then(concluirLogin).catch(function(x){S.carregando='';flash(x.message);render();});
+  },
+  loginFaceId:loginFaceId,
+  faceIdAtivar:faceIdAtivar,
+  faceIdDesativar:function(){confirmar('Desativar o Face ID neste aparelho?','Você continua conectado. Na próxima vez que sair, entra com senha ou código.','Desativar').then(function(ok){if(!ok) return;try{localStorage.removeItem('xpense-pk');}catch(e){}render();});},
+  faceIdDispensar:function(){setPref('xpense-faceid-ok','1');render();},
+  senhaCriar:function(){perguntar({titulo:S.D.eu.senha?'Nova senha':'Criar senha',texto:'Pelo menos 6 caracteres. Vale para entrar em qualquer aparelho com o seu e-mail.',campo:true,senha:true,ph:'Senha',ok:'Salvar',perigo:false}).then(function(v){
+    if(v===false) return; if(String(v).length<6){flash('A senha precisa ter pelo menos 6 caracteres.');return;}
+    S.carregando='Salvando…';render();chamar('salvarSenha',v).then(function(){S.D.eu.senha=true;S.carregando='';flash('Senha salva');render();}).catch(function(e){S.carregando='';flash(e.message);render();});});},
+  senhaApagar:function(){confirmar('Apagar a senha?','Para entrar, você vai usar o Face ID ou o código por e-mail.','Apagar').then(function(ok){if(!ok) return;chamar('apagarSenha').then(function(){S.D.eu.senha=false;flash('Senha apagada');render();});});},
   loginTrocar:function(){S.login={etapa:'email',email:''};render();},
   sairApp:function(){confirmar('Sair deste aparelho?','Para entrar de novo, é só pedir outro código.','Sair').then(function(ok){if(!ok) return;
     chamar('sair').catch(function(){}).then(function(){try{localStorage.removeItem('xpense-token');localStorage.removeItem(CACHE);}catch(e){}S.D=null;S.acessos=undefined;S.login={etapa:'email',email:''};render();});});},
@@ -1958,6 +2089,7 @@ document.addEventListener('click',function(e){
   if(DLG&&!el.closest('.dlg')) return;
   if(el.classList.contains('veu')&&e.target!==el) return; // clique dentro da folha
   if(el.disabled) return;
+  _navMenu=!!el.closest('#tabbar,#lateral');
   var fn=acoes[el.getAttribute('data-a')];
   if(fn){e.preventDefault();try{fn(el.getAttribute('data-v'));}catch(err){console.error(err);S.carregando='';flash('Algo deu errado: '+err.message);try{render();}catch(e2){}}}
 });
@@ -2090,6 +2222,7 @@ function tourFechar(marcar){
 window.addEventListener('resize',function(){if(TOUR) tourPosicionar();});
 window.addEventListener('scroll',function(){if(TOUR) tourPosicionar();},{passive:true});
 document.addEventListener('keydown',function(e){
+  if(e.key==='Enter'&&e.target&&e.target.id==='login-senha'){e.preventDefault();acoes.loginSenha();return;}
   if(e.key==='Enter'&&e.target&&(e.target.id==='login-email'||e.target.id==='login-cod'||e.target.id==='api-url')){e.preventDefault();acoes[e.target.id==='login-email'?'loginEnviar':e.target.id==='login-cod'?'loginEntrar':'salvarApi']();return;}
   if(DLG){if(e.key==='Escape') acoes.dlgFim('0');return;}
   if(!TOUR) return;
