@@ -324,7 +324,7 @@ var S = {
   de:null, ate:null, busca:'', subtela:null, folha:null, toast:'', carregando:''
 };
 var CACHE='financas-casa-v3';
-var VERSAO_APP=10; // precisa bater com VERSAO no Code.gs
+var VERSAO_APP=11; // precisa bater com VERSAO no Code.gs
 
 /* Garante que todos os campos existem, mesmo se o Code.gs for de uma versão antiga ou a planilha tiver abas faltando. */
 function normalizar(D){
@@ -518,7 +518,7 @@ function render(){
   tb.hidden=false;lat.style.display='';
   registrarNavegacao();
   var html='';
-  var T={inicio:telaInicio,analise:telaAnalise,cartoes:telaCartoes,desejos:telaDesejos,simular:telaSimular,economia:telaEconomia,metas:telaMetas,recorrentes:telaRecorrentes,importar:telaImportar,mais:telaMais,ajustes:telaAjustes};
+  var T={assistente:telaAssistente,inicio:telaInicio,analise:telaAnalise,cartoes:telaCartoes,desejos:telaDesejos,simular:telaSimular,economia:telaEconomia,metas:telaMetas,recorrentes:telaRecorrentes,importar:telaImportar,mais:telaMais,ajustes:telaAjustes};
   try{
     if(S.subtela==='todos') html=telaTodos();
     else html=(T[S.aba]||telaInicio)();
@@ -802,6 +802,7 @@ function telaInicio(){
 
   var h='<div class="cab" style="margin-bottom:16px"><div class="row" style="gap:12px;min-width:0"><button data-a="aba" data-v="ajustes" aria-label="Perfil e ajustes" style="flex-shrink:0;border-radius:50%">'+avatar(S.D.eu.nome,46)+'</button><div style="min-width:0"><div class="over">'+DIAS[hj.getDay()]+', '+hj.getDate()+' de '+MESES[hj.getMonth()]+'</div><h1 class="ell" style="margin-top:2px">Olá, '+esc(S.D.eu.nome)+'</h1></div></div>'+
     '<div class="row" style="gap:10px"><span class="so-web">'+mesNav()+'</span>'+(pessoas().length>1?'<span class="so-web">'+filtroQuem()+'</span>':'')+
+    '<button data-a="aba" data-v="assistente" aria-label="Assistente IA" style="width:44px;height:44px;border-radius:14px;background:var(--grad);color:#fff;display:flex;align-items:center;justify-content:center">'+svg(ICONE_IA,22)+'</button>'+
     '<button data-a="alertas" aria-label="Alertas" style="position:relative;width:44px;height:44px;border-radius:14px;background:var(--card);display:flex;align-items:center;justify-content:center;border:1px solid var(--sep)">'+svg('M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0',22)+
     (alNovos.filter(function(a){return a.nivel>=2;}).length?'<span style="position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:10px;background:var(--acc2);color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px">'+al.filter(function(a){return a.nivel>=2;}).length+'</span>':'')+'</button></div></div>';
   h+='<div class="so-cel" style="display:flex;flex-direction:column;gap:12px;margin-bottom:16px"><div style="display:flex;justify-content:center">'+mesNav()+'</div>'+(pessoas().length>1?filtroQuem():'')+'</div>';
@@ -1546,6 +1547,7 @@ function telaImportar(){
 
 /* ---- tela "Mais" (celular) ---- */
 var EXTRAS=[
+  ['assistente','Assistente IA','M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9zM5 3l.6 1.4L7 5l-1.4.6L5 7l-.6-1.4L3 5l1.4-.6z','#6366F1'],
   ['desejos','Desejos',ICONES.presente,'#EC4899'],
   ['simular','Simular compra','M4 4h16v16H4zM8 8h8M8 12h3M13 12h3M8 16h3M13 16h3','#8B5CF6'],
   ['economia','Economizar','M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6','#10B981'],
@@ -1556,6 +1558,47 @@ var EXTRAS=[
   ['todos','Lançamentos','M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01','#A855F7'],
   ['ajustes','Ajustes','M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z','#64748B']
 ];
+var ICONE_IA='M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9zM5 3l.6 1.4L7 5l-1.4.6L5 7l-.6-1.4L3 5l1.4-.6z';
+/* ---- Assistente IA ---- */
+function textoIA(t){
+  return esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');
+}
+function telaAssistente(){
+  var C=S.chat||(S.chat=[]), gem=S.D.config&&S.D.config.temChave;
+  var h='<div class="cab" style="margin-bottom:6px"><h1>Assistente</h1>'+(C.length?'<button class="link" data-a="iaLimpar">Nova conversa</button>':'')+'</div>'+
+    '<p class="sec small" style="margin:0 0 14px;line-height:1.4">Pergunte sobre os gastos, peça dicas ou conte um gasto ("gastei 50 no posto") que eu preparo o lançamento para você confirmar.</p>';
+  if(!gem) return h+'<div class="card" style="line-height:1.45">O assistente usa o Gemini (grátis). Ligue em <b>Ajustes &gt; Gemini</b> e cole a chave. <button class="link" data-a="aba" data-v="ajustes" style="margin-top:8px;display:block">Ir para Ajustes</button></div>';
+  h+='<div id="chat" style="display:flex;flex-direction:column;gap:10px">';
+  if(!C.length){
+    h+='<div style="display:flex;flex-direction:column;gap:8px">'+['Quanto gastamos com mercado este mês?','Onde dá para economizar?','Como estamos comparado ao mês passado?','Quais contas ainda faltam pagar?','Gastei 50 no posto no débito'].map(function(q){
+      return '<button class="card" data-a="iaSugestao" data-v="'+esc(q)+'" style="padding:12px 14px;text-align:left;font-size:15px;border-radius:16px">'+esc(q)+'</button>';}).join('')+'</div>';
+  }
+  C.forEach(function(m,i){
+    var eu=m.de==='eu';
+    h+='<div style="align-self:'+(eu?'flex-end':'flex-start')+';max-width:86%;padding:10px 14px;border-radius:18px;'+(eu?'background:var(--grad);color:#fff;border-bottom-right-radius:6px':'background:var(--card);border:1px solid var(--borda);border-bottom-left-radius:6px')+';line-height:1.42;font-size:15px">'+textoIA(m.t)+'</div>';
+    if(m.lanc&&!m.lancFeito){
+      var l=m.lanc;
+      h+='<div class="card" style="align-self:flex-start;max-width:92%;padding:14px 16px;border-radius:18px"><div class="sec small" style="margin-bottom:6px">Lançamento sugerido</div>'+
+        '<div class="row" style="gap:12px">'+bolinha(l.categoria,l.tipo)+'<div style="flex:1;min-width:0"><div style="font-weight:700">'+esc(l.descricao||l.categoria)+'</div><div class="sec small">'+esc([l.categoria,l.forma,l.cartao,dataCurta(l.data),l.parcelas>1?l.parcelas+'x':''].filter(Boolean).join(' · '))+'</div></div>'+
+        '<b style="color:'+(l.tipo==='Entrada'?'var(--ok)':'var(--bad)')+'">'+(l.tipo==='Entrada'?'+ ':'− ')+fmt(l.valor)+'</b></div>'+
+        '<div class="grid2" style="margin-top:12px;gap:8px"><button class="btn" data-a="iaLancar" data-v="'+i+'" style="height:42px;font-size:15px">Revisar e salvar</button><button class="btn" data-a="iaDescartar" data-v="'+i+'" style="height:42px;font-size:15px;background:var(--card2);color:var(--txt);box-shadow:none">Descartar</button></div></div>';
+    }
+  });
+  if(S.iaPensando) h+='<div style="align-self:flex-start;padding:10px 16px;border-radius:18px;background:var(--card);border:1px solid var(--borda);color:var(--sec)">Pensando…</div>';
+  h+='</div><div class="row" style="gap:8px;margin-top:14px;position:sticky;bottom:calc(70px + var(--safe-b));background:var(--bg);padding:6px 0">'+
+    '<input id="ia-pergunta" type="text" placeholder="Pergunte ou conte um gasto" autocomplete="off" style="flex:1;height:48px;border-radius:24px;border:1px solid var(--sep);background:var(--card);color:var(--txt);padding:0 18px;font-size:16px"'+(S.iaPensando?' disabled':'')+'>'+
+    '<button data-a="iaEnviar" aria-label="Enviar" style="width:48px;height:48px;border-radius:24px;background:var(--grad);color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0">'+svg('M5 12h14M13 6l6 6-6 6',22)+'</button></div>'+
+    '<p class="sec small" style="margin:4px 4px 0;line-height:1.4">As respostas vêm do Gemini e podem errar. Confira valores importantes.</p>';
+  return h;
+}
+function iaPerguntar(q){
+  q=String(q||'').trim(); if(!q||S.iaPensando) return;
+  S.chat=S.chat||[];S.chat.push({de:'eu',t:q});S.iaPensando=true;render();rolarChat();
+  var hist=S.chat.slice(0,-1).map(function(m){return {de:m.de,t:m.t};});
+  chamar('assistente',q,hist).then(function(r){S.iaPensando=false;S.chat.push({de:'ia',t:r.resposta,lanc:r.lancamento});render();rolarChat();})
+    .catch(function(e){S.iaPensando=false;S.chat.push({de:'ia',t:'Não consegui responder: '+(e.message||e)});render();rolarChat();});
+}
+function rolarChat(){setTimeout(function(){window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'});var i=document.getElementById('ia-pergunta');if(i&&!S.iaPensando&&window.innerWidth>=960) i.focus();},40);}
 function telaMais(){
   var pend=(S.D.desejos||[]).filter(function(d){return d.status==='Em votação'&&d.quem!==S.D.eu.nome&&!d.votos[S.D.eu.nome];}).length;
   return '<h1 style="margin-bottom:16px">Mais</h1><div class="grid2">'+EXTRAS.map(function(e){
@@ -1890,6 +1933,7 @@ function salvar(){
   chamar('salvarLancamento',l).then(function(r){
     S.folha=null;S.carregando='';S.mes=mesDe(f.data);
     if(f.desejoId) chamar('mudarStatusDesejo',f.desejoId,'Comprado').then(function(){carregar(true);});
+    if(f._doChat!=null&&S.chat&&S.chat[f._doChat]){S.chat[f._doChat].lancFeito=true;S.chat.push({de:'ia',t:'Pronto, lançado ✓'});}
     flash(f.linha?'Lançamento atualizado':r.linhas.length>1?r.linhas.length+' parcelas salvas na planilha':'Salvo na planilha');
     return carregar(true);
   }).catch(function(e){S.carregando='';flash('Não salvou: '+e.message);render();});
@@ -1917,6 +1961,18 @@ var acoes={
   quem:function(v){S.quem=v;render();},
   periodo:function(v){S.periodo=v;render();},
   alertas:function(){S.folha='alertas';render();},
+  iaSugestao:function(v){iaPerguntar(v);},
+  iaEnviar:function(){var i=document.getElementById('ia-pergunta');iaPerguntar(i&&i.value);},
+  iaLimpar:function(){S.chat=[];render();},
+  iaDescartar:function(i){var m=S.chat[+i];if(m) m.lancFeito=true;render();},
+  iaLancar:function(i){
+    var m=S.chat[+i];if(!m||!m.lanc) return;var l=m.lanc;
+    var cat=catsDoTipo(l.tipo).some(function(c){return c.nome===l.categoria;})?l.categoria:'';
+    var forma=S.D.listas.formas.indexOf(l.forma)>=0?l.forma:(S.D.listas.formas[0]||'');
+    var cartao=S.D.cartoes.some(function(c){return c.nome===l.cartao;})?l.cartao:'';
+    novoForm({tipo:l.tipo,categoria:cat,descricao:l.descricao,centavos:Math.round(l.valor*100),data:l.data,forma:forma,cartao:cartao,parcelas:l.parcelas||1,origem:'Manual',etapa:'detalhes'});
+    F._doChat=+i;S.folha='lanc';render();
+  },
   pushLigar:pushLigar,
   pushTestar:function(){S.carregando='Enviando…';render();chamar('testarPush').then(function(){S.carregando='';flash('Enviada. Ela chega em alguns segundos.');render();}).catch(function(e){S.carregando='';flash(e.message);render();});},
   pushDesligar:function(){navigator.serviceWorker.ready.then(function(r){return r.pushManager.getSubscription();}).then(function(sb){if(!sb) return;var j=sb.toJSON();return sb.unsubscribe().then(function(){return chamar('salvarPush',j,false);});}).then(function(){S.push=false;flash('Notificações desligadas');render();}).catch(function(e){flash(e.message);});},
@@ -2222,6 +2278,7 @@ function tourFechar(marcar){
 window.addEventListener('resize',function(){if(TOUR) tourPosicionar();});
 window.addEventListener('scroll',function(){if(TOUR) tourPosicionar();},{passive:true});
 document.addEventListener('keydown',function(e){
+  if(e.key==='Enter'&&e.target&&e.target.id==='ia-pergunta'){e.preventDefault();iaPerguntar(e.target.value);return;}
   if(e.key==='Enter'&&e.target&&e.target.id==='login-senha'){e.preventDefault();acoes.loginSenha();return;}
   if(e.key==='Enter'&&e.target&&(e.target.id==='login-email'||e.target.id==='login-cod'||e.target.id==='api-url')){e.preventDefault();acoes[e.target.id==='login-email'?'loginEnviar':e.target.id==='login-cod'?'loginEntrar':'salvarApi']();return;}
   if(DLG){if(e.key==='Escape') acoes.dlgFim('0');return;}
