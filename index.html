@@ -332,8 +332,8 @@ var S = {
   de:null, ate:null, busca:'', subtela:null, folha:null, toast:'', carregando:''
 };
 var CACHE='financas-casa-v3';
-var VERSAO_APP=15; // versão do app (index.html no GitHub)
-var SERVIDOR_MIN=14; // versão mínima do Code.gs que este app precisa; só muda quando o servidor muda
+var VERSAO_APP=16; // versão do app (index.html no GitHub)
+var SERVIDOR_MIN=15; // versão mínima do Code.gs que este app precisa; só muda quando o servidor muda
 
 /* Garante que todos os campos existem, mesmo se o Code.gs for de uma versão antiga ou a planilha tiver abas faltando. */
 function normalizar(D){
@@ -752,6 +752,31 @@ function blocoBackup(){
   h+='<button class="campo" data-a="backupAgora"><span style="flex:1;text-align:left;font-weight:600;color:var(--acct)">Fazer backup agora</span></button>';
   return h+'</div><div class="sec small" style="margin:6px 6px 0;line-height:1.4">Todo domingo de manhã uma cópia da planilha vai para a pasta "X-Pense backups" no seu Drive. As 8 mais recentes ficam guardadas.</div>';
 }
+/* ---- widget do iPhone (app Scriptable): copia o script e uma chave que só lança e lê o resumo ---- */
+function blocoWidget(){
+  if(!MODO_APP) return '';
+  var W=S.widget;
+  if(W===undefined){
+    S.widget=null;
+    chamar('widgetInfo').then(function(r){S.widget=Object.assign({chave:''},r||{});render();}).catch(function(){S.widget=false;render();});
+    fetch('xpense-widget.js',{cache:'no-store'}).then(function(r){return r.ok?r.text():'';}).then(function(t){S.widgetScript=t;}).catch(function(){});
+  }
+  var h='<div class="rotulo">Widget do iPhone</div><div class="grupo">';
+  h+='<div class="campo" style="display:block;padding:12px 16px;line-height:1.5;font-size:14px"><span class="sec">Resumo do mês na tela de início e na tela bloqueada, com botões para lançar gasto, entrada ou foto da nota sem abrir o app. Usa o app grátis <a href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">Scriptable</a>.</span></div>';
+  if(!W) h+='<div class="campo"><span class="sec">'+(W===false?'Não consegui carregar.':'Carregando…')+'</span></div>';
+  else{
+    h+='<button class="campo" data-a="widgetScript"><span style="flex:1;text-align:left"><b>1.</b> Copiar o script</span>'+svg('M8 8h11v11H8zM5 16V5h11',18)+'</button>';
+    if(W.chave) h+='<button class="campo" data-a="widgetCopiar"><span style="flex:1;text-align:left;font-weight:600;color:var(--acct)"><b>2.</b> Copiar a chave</span>'+svg('M8 8h11v11H8zM5 16V5h11',18)+'</button>';
+    else h+='<button class="campo" data-a="widgetGerar"><span style="flex:1;text-align:left;font-weight:600;color:var(--acct)"><b>2.</b> '+(W.ativo?'Gerar uma chave nova':'Gerar a chave')+'</span>'+svg('M9 18l6-6-6-6',18)+'</button>';
+    if(W.ativo) h+='<div class="campo"><span style="flex:1">Chave ligada'+(W.desde?' desde '+dataCurta(W.desde):'')+'</span><button class="link" data-a="widgetDesligar" style="color:var(--bad)">Desligar</button></div>';
+  }
+  h+='</div><div class="sec small" style="margin:-8px 16px 0;line-height:1.45">No Scriptable: toque em +, cole o script, dê o nome <b>X-Pense</b> e rode uma vez (ele pede a chave). Depois adicione o widget do Scriptable na tela e escolha o script X-Pense. A chave só lança e mostra o resumo; gerar outra desliga a anterior.</div>';
+  return h;
+}
+function copiarTexto(t){
+  if(navigator.clipboard&&navigator.clipboard.writeText) return navigator.clipboard.writeText(t);
+  return new Promise(function(ok,erro){var a=document.createElement('textarea');a.value=t;a.setAttribute('readonly','');a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();try{document.execCommand('copy')?ok():erro(new Error('não copiou'));}catch(e){erro(e);}a.remove();});
+}
 function blocoAcesso(){
   if(!MODO_APP) return '';
   var A=S.acessos;
@@ -1157,7 +1182,7 @@ function telaAjustes(){
       '<div class="campo sec" style="padding:12px 16px;line-height:1.45;font-size:14px;display:block">Crie uma chave gratuita em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> (com sua conta pessoal) e cole aqui. Ela fica guardada no projeto, nunca aparece no app.</div>'+
       '<div class="campo"><label for="g-chave">Chave</label><input id="g-chave" type="password" placeholder="AIza..." autocomplete="off"><button class="link" data-a="gemini" data-v="chave">Salvar</button></div>')+
     '</div><div class="sec small" style="margin:-8px 16px 0;line-height:1.45">No plano gratuito, o Google pode usar as imagens enviadas para melhorar os produtos dele. Se o Gemini falhar, o app usa a leitura do Google Drive.</div>'+
-    blocoEntrar()+blocoNotificacoes()+blocoAcesso()+blocoBackup()+
+    blocoEntrar()+blocoNotificacoes()+blocoWidget()+blocoAcesso()+blocoBackup()+
     '<div class="rotulo">Ajuda</div><div class="grupo"><button class="campo" data-a="tourRever" style="width:100%;color:var(--acct);font-weight:600">Rever o tour e as dicas das telas</button></div>'+
     '<div class="rotulo">Planilha</div><div class="grupo">'+
     '<a class="campo" href="'+esc(D.planilha.url)+'" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span style="flex:1">Abrir no Google Sheets</span><span class="sec ell" style="max-width:55%">'+esc(D.planilha.nome)+'</span></a>'+
@@ -2167,6 +2192,22 @@ var acoes={
     F._doChat=+i;S.folha='lanc';render();
   },
   pushLigar:pushLigar,
+  widgetScript:function(){
+    if(!S.widgetScript){flash('Ainda carregando o script. Tente de novo em 2 segundos.');fetch('xpense-widget.js',{cache:'no-store'}).then(function(r){return r.ok?r.text():'';}).then(function(t){S.widgetScript=t;});return;}
+    copiarTexto(S.widgetScript).then(function(){flash('Script copiado. Cole no Scriptable.');}).catch(function(){flash('Não consegui copiar.');});
+  },
+  widgetGerar:function(){
+    var gerar=function(){S.carregando='Gerando a chave…';render();chamar('criarChaveWidget').then(function(r){
+      S.carregando='';S.widget={ativo:true,desde:S.hoje,chave:'xpw1.'+btoa(JSON.stringify({u:API,t:r.token}))};flash('Chave pronta. Toque em Copiar a chave.');render();
+    }).catch(function(e){S.carregando='';flash(e.message);render();});};
+    if(S.widget&&S.widget.ativo) confirmar('Gerar uma chave nova?','O widget que usa a chave atual para de funcionar até receber a nova.','Gerar').then(function(ok){if(ok) gerar();});
+    else gerar();
+  },
+  widgetCopiar:function(){
+    copiarTexto(S.widget.chave).then(function(){flash('Chave copiada. Abra o Scriptable e rode o X-Pense.');}).catch(function(){perguntar({titulo:'Copie a chave',texto:'Segure no campo e copie.',campo:true,valor:S.widget.chave,cancelar:'Fechar',ok:'OK'});});
+  },
+  widgetDesligar:function(){confirmar('Desligar o widget?','O widget para de mostrar o resumo e de lançar até você gerar outra chave.','Desligar').then(function(ok){if(!ok) return;
+    chamar('desligarWidget').then(function(){S.widget={ativo:false,chave:''};flash('Widget desligado');render();}).catch(function(e){flash(e.message);});});},
   pushTestar:function(){S.carregando='Enviando…';render();chamar('testarPush').then(function(){S.carregando='';flash('Enviada. Ela chega em alguns segundos.');render();}).catch(function(e){S.carregando='';flash(e.message);render();});},
   pushDesligar:function(){navigator.serviceWorker.ready.then(function(r){return r.pushManager.getSubscription();}).then(function(sb){if(!sb) return;var j=sb.toJSON();return sb.unsubscribe().then(function(){return chamar('salvarPush',j,false);});}).then(function(){S.push=false;flash('Notificações desligadas');render();}).catch(function(e){flash(e.message);});},
   alertaLido:function(v){var o=estAlertas();o[v]=1;gravarAlertas(o);render();},
